@@ -18,7 +18,7 @@
       "enabled": true,
       "alignment": "top_right",
       "gap_x": 20,
-      "gap_y": 398
+      "gap_y": 380
     },
     {
       "id": "notes",
@@ -28,7 +28,7 @@
       "enabled": true,
       "alignment": "top_right",
       "gap_x": 20,
-      "gap_y": 746
+      "gap_y": 728
     }
   ],
   "margin_top": 20,
