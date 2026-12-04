@@ -4,6 +4,16 @@ Conjunto de configurações para **Hyprland (Lua, 0.57+)**, **Waybar** (baseado 
 
 > Ambiente de referência: Fedora 44, Hyprland 0.57, Waybar, PipeWire/WirePlumber, Rofi, Dunst. Ajustes podem ser necessários em outras distros/hardware.
 
+## Prints
+
+Área de trabalho (widgets, waybar e wallpaper):
+
+![Área de trabalho](screenshots/desktop.png)
+
+Com janelas abertas (Nautilus, terminal e editor de texto):
+
+![Área de trabalho com janelas](screenshots/desktop-windows.png)
+
 ## Conteúdo
 
 - `.config/waybar/` — `config.jsonc`, `style.css` e scripts de widgets (clima, microfone, disco, tráfego de rede, layout de teclado, temperatura, toggles).
