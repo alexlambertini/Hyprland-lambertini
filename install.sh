@@ -16,7 +16,9 @@ echo "== Instalando configurações do hypr-waybar-theme =="
 
 # Dependências (Fedora) - instale antes se necessário:
 # sudo dnf install -y waybar rofi dunst jq curl lm_sensors mpv audacious playerctl \
-#   wl-clipboard swaybg wofi grim slurp brightnessctl pavucontrol conky git nautilus papirus-icon-theme kitty chromium
+#   wl-clipboard swaybg wofi grim slurp brightnessctl pavucontrol conky git nautilus papirus-icon-theme kitty chromium \
+#   quickshell
+# quickshell = painel lateral da Central de Controle (clique na Waybar).
 # Opcionais: wttrbar, blueman, power-profiles-daemon ou tuned-ppd, qt6ct/kvantum (Qt)
 
 mkdir -p "$HOME/.config" "$HOME/bin" "$HOME/.local/share/applications"
@@ -51,6 +53,16 @@ cp -rf "$REPO_DIR/.config/rofi/." "$HOME/.config/rofi/"
 backup_if_exists "$HOME/.config/dunst"
 mkdir -p "$HOME/.config/dunst"
 cp -rf "$REPO_DIR/.config/dunst/." "$HOME/.config/dunst/"
+
+# Quickshell (painel lateral da Central de Controle — clique na Waybar)
+if [ -d "$REPO_DIR/.config/quickshell" ]; then
+  backup_if_exists "$HOME/.config/quickshell"
+  mkdir -p "$HOME/.config/quickshell"
+  cp -rf "$REPO_DIR/.config/quickshell/." "$HOME/.config/quickshell/"
+  # O QML chama o helper por caminho absoluto; reescreve com o HOME real
+  find "$HOME/.config/quickshell" -name '*.qml' -exec \
+    sed -i "s#/home/lambertini#$HOME#g" {} +
+fi
 
 # GTK (Nautilus/GTK)
 backup_if_exists "$HOME/.config/gtk-3.0"

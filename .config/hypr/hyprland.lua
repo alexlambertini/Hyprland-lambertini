@@ -87,6 +87,11 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("pkill -x waybar 2>/dev/null; sleep 0.2; env LANG=pt_BR.UTF-8 LC_TIME=pt_BR.UTF-8 LC_ALL=pt_BR.UTF-8 waybar -c ~/.config/waybar/config.jsonc -s ~/.config/waybar/style.css &")
 end)
 
+-- Painel lateral da Central de Controle (Quickshell) — só inicia se instalado
+hl.on("hyprland.start", function ()
+    hl.exec_cmd("command -v qs >/dev/null 2>&1 && { pkill -f 'qs -c control-center' 2>/dev/null; sleep 0.1; qs -c control-center >/dev/null 2>&1 & }")
+end)
+
 -- Histórico da área de transferência (cliphist)
 hl.on("hyprland.start", function ()
     hl.exec_cmd("wl-paste --type text --watch cliphist store &")
@@ -411,7 +416,10 @@ hl.bind("SUPER + SHIFT + X", hl.dsp.exec_cmd("~/.config/hypr/scripts/screenshot-
 -- Histórico da área de transferência (cliphist)
 hl.bind("SUPER + SHIFT + V", hl.dsp.exec_cmd("~/.config/hypr/scripts/clipboard-menu.sh"))
 
--- Central de Controle (rede, áudio, mídia, energia, captura, widgets): SUPER + N
+-- Central de Controle completa (menu rofi: rede, áudio, mídia, energia, etc.)
+-- O painel lateral do Quickshell abre pelo clique nos módulos de rede/Bluetooth
+-- da Waybar (e pelo botão "Mais opções" dentro dele). Para teclado, use:
+--   ~/.local/bin/qs-control-center-toggle instant
 hl.bind("SUPER + N", hl.dsp.exec_cmd("~/.config/hypr/scripts/control-center.sh"))
 
 -- Laptop multimedia keys for volume and LCD brightness
@@ -488,6 +496,14 @@ hl.layer_rule({
     name      = "notifications-anim",
     match     = { namespace = "notifications" },
     animation = "slide right",
+})
+
+-- Blur atrás do painel lateral do Quickshell (Central de Controle).
+hl.layer_rule({
+    name         = "qs-control-center-blur",
+    match        = { namespace = "qs-control-center" },
+    blur         = true,
+    ignore_alpha = 0.5,
 })
 
 -- Hyprland-run windowrule

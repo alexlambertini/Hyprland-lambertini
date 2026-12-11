@@ -189,7 +189,8 @@
     "tooltip-format-disconnected": "Disconnected",
     "interval": 3,
     "spacing": 1,
-    "on-click": "omarchy-launch-wifi"
+    "on-click": "~/.local/bin/qs-control-center-toggle",
+    "on-click-right": "nm-connection-editor"
   },
   "battery": {
     "format": "{icon} {capacity}%",
@@ -242,7 +243,8 @@
     "tooltip-format": "Bluetooth: {status}\nDispositivos conectados: {num_connections}",
     "tooltip-format-connected": "Bluetooth conectado\n{device_enumerate}",
     "tooltip-format-enumerate-connected": "{device_alias}",
-    "on-click": "rfkill toggle bluetooth"
+    "on-click": "~/.local/bin/qs-control-center-toggle",
+    "on-click-right": "rfkill toggle bluetooth"
   },
   "pulseaudio": {
     "format": "{icon} {volume}%",

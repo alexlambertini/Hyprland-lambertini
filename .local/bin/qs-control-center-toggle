@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Alterna o painel lateral "Central de Controle" do Quickshell.
+#
+# - Se o Quickshell não estiver instalado, abre o menu rofi ("Mais opções").
+# - Se estiver instalado mas não rodando, inicia e espera o IPC responder.
+# - Depois manda "panel toggle" via IPC.
+#
+# Uso: qs-control-center-toggle [toggle|instant|reveal|revealInstant|dismiss]
+#   toggle    -> alterna com animação (clique na Waybar)
+#   instant   -> alterna sem animação (atalho SUPER+N)
+#   (se o Quickshell não existir, abre o menu rofi)
+
+set -u
+
+CONFIG="control-center"
+FALLBACK="$HOME/.config/hypr/scripts/control-center.sh"
+ACTION="${1:-toggle}"
+LOG="${XDG_RUNTIME_DIR:-/tmp}/qs-${CONFIG}.log"
+
+case "$ACTION" in
+    instant) ACTION="toggleInstant" ;;
+esac
+
+if ! command -v qs >/dev/null 2>&1; then
+    # Quickshell ausente: mantém o comportamento anterior (rofi).
+    exec "$FALLBACK"
+fi
+
+if ! pgrep -f "[q]s -c ${CONFIG}" >/dev/null 2>&1; then
+    setsid qs -c "$CONFIG" >"$LOG" 2>&1 &
+    # espera o IPC ficar disponível (máx. ~2s)
+    for _ in $(seq 1 40); do
+        if qs -c "$CONFIG" ipc show >/dev/null 2>&1; then
+            break
+        fi
+        sleep 0.05
+    done
+fi
+
+if ! qs -c "$CONFIG" ipc call panel "$ACTION" >/dev/null 2>&1; then
+    echo "qs-control-center-toggle: falha no IPC; veja $LOG" >&2
+    exit 1
+fi

@@ -16,10 +16,10 @@ window {
     anchor:           center;
     width:            560px;
     border:           1px;
-    border-color:     #ffffff22;
-    border-radius:    0px;
+    border-color:     #ffffff1f;
+    border-radius:    16px;
     background-color: @bg;
-    padding:          12px;
+    padding:          14px;
 }
 
 mainbox {
@@ -29,10 +29,11 @@ mainbox {
 
 inputbar {
     spacing:          8px;
-    padding:          8px 10px;
+    padding:          10px 12px;
     background-color: @bg-alt;
-    border:           0px 0px 1px 0px;
-    border-color:     #ffffff18;
+    border:           1px;
+    border-color:     #ffffff14;
+    border-radius:    10px;
     children:         [ prompt, entry ];
 }
 
@@ -56,9 +57,9 @@ listview {
 }
 
 element {
-    padding:       8px 10px;
+    padding:       9px 10px;
     spacing:       8px;
-    border-radius: 0px;
+    border-radius: 8px;
 }
 
 element normal.normal,
@@ -70,8 +71,8 @@ element alternate.normal {
 element selected.normal {
     background-color: #df612433;
     text-color:       @accent;
-    border:           0px 0px 0px 2px;
-    border-color:     @accent;
+    border:           0px;
+    border-radius:    8px;
 }
 
 element-text {
@@ -87,6 +88,7 @@ element-icon {
 
 message {
     padding:          8px;
+    border-radius:    10px;
     background-color: @bg-alt;
 }
 

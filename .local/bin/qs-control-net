@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""Helper de rede/bluetooth para o painel Quickshell (Central de Controle).
+
+Saida sempre em JSON no stdout. Nunca falha com traceback: erros viram
+  {"ok": false, "error": "..."}
+Uso:
+  qs-control-net status
+  qs-control-net eth-connect <dev> | eth-disconnect <dev>
+  qs-control-net wifi-on | wifi-off | wifi-connect <ssid> [senha]
+  qs-control-net bt-on | bt-off | bt-connect <mac> | bt-disconnect <mac>
+  qs-control-net ts-up | ts-down
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+ENV = dict(os.environ, LC_ALL="C", LANG="C")
+
+
+def run(cmd, timeout=5):
+    """Roda cmd e devolve (rc, stdout+stderr). Nunca levanta excecao."""
+    try:
+        p = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=ENV,
+        )
+        out = (p.stdout or "") + (p.stderr or "")
+        return p.returncode, out.strip()
+    except FileNotFoundError:
+        return 127, "comando nao encontrado: %s" % cmd[0]
+    except subprocess.TimeoutExpired:
+        return 124, "timeout: %s" % " ".join(cmd)
+    except Exception as exc:  # pragma: no cover - defensivo
+        return 1, str(exc)
+
+
+def split_terse(line):
+    """Separa uma linha do nmcli -t respeitando os escapes \\: e \\\\."""
+    fields, cur, esc = [], "", False
+    for ch in line:
+        if esc:
+            cur += ch
+            esc = False
+        elif ch == "\\":
+            esc = True
+        elif ch == ":":
+            fields.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    fields.append(cur)
+    return fields
+
+
+def nmcli_devices():
+    rc, out = run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"])
+    if rc != 0:
+        return []
+    rows = []
+    for line in out.splitlines():
+        f = split_terse(line)
+        if len(f) < 4:
+            continue
+        rows.append(
+            {
+                "device": f[0],
+                "type": f[1],
+                "state": f[2],
+                "connection": f[3],
+            }
+        )
+    return rows
+
+
+def ethernet_section(devices):
+    result = []
+    for d in devices:
+        if d["type"] != "ethernet":
+            continue
+        ip = gateway = ""
+        rc, out = run(["nmcli", "-t", "-f", "IP4.ADDRESS,IP4.GATEWAY", "device", "show", d["device"]])
+        if rc == 0:
+            for line in out.splitlines():
+                if line.startswith("IP4.ADDRESS[1]:"):
+                    ip = line.split(":", 1)[1]
+                elif line.startswith("IP4.GATEWAY:"):
+                    gateway = line.split(":", 1)[1]
+        connected = d["state"].startswith("connected")
+        result.append(
+            {
+                "device": d["device"],
+                "state": d["state"],
+                "connection": d["connection"],
+                "connected": connected,
+                "ip": ip,
+                "gateway": gateway,
+            }
+        )
+    return result
+
+
+def wifi_section(devices):
+    has_device = any(d["type"] == "wifi" for d in devices)
+    rc, radio = run(["nmcli", "-t", "-f", "WIFI", "general"])
+    radio_state = ""
+    if rc == 0 and radio.startswith("WIFI:"):
+        radio_state = radio.split(":", 1)[1].strip()
+
+    available = has_device or (radio_state not in ("", "missing", "unavailable"))
+    info = {"available": available, "enabled": radio_state == "enabled", "networks": []}
+
+    if not available:
+        return info
+
+    if not info["enabled"]:
+        return info
+
+    rc, out = run(
+        ["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "no"],
+        timeout=8,
+    )
+    if rc != 0:
+        return info
+
+    seen = {}
+    for line in out.splitlines():
+        f = split_terse(line)
+        if len(f) < 4:
+            continue
+        in_use, ssid, signal, security = f[0], f[1].strip(), f[2], f[3]
+        if not ssid:
+            continue
+        try:
+            strength = int(signal)
+        except ValueError:
+            strength = 0
+        current = seen.get(ssid)
+        if current is None or strength > current["strength"]:
+            seen[ssid] = {
+                "ssid": ssid,
+                "strength": strength,
+                "security": "" if security in ("", "--") else security,
+                "active": in_use.strip() == "*",
+            }
+    info["networks"] = sorted(seen.values(), key=lambda n: (-n["strength"], n["ssid"].lower()))
+    return info
+
+
+def bluetooth_section():
+    info = {"available": False, "enabled": False, "devices": []}
+    if not shutil.which("bluetoothctl"):
+        return info
+    # caminho rapido: sem adaptador em /sys nao ha o que consultar (evita
+    # os timeouts do bluetoothctl quando o daemon nao esta ativo)
+    try:
+        if not os.listdir("/sys/class/bluetooth"):
+            return info
+    except OSError:
+        return info
+
+    rc, out = run(["bluetoothctl", "list"], timeout=3)
+    if rc != 0 or not out.strip():
+        return info
+    info["available"] = True
+
+    rc, show = run(["bluetoothctl", "show"], timeout=3)
+    info["enabled"] = "Powered: yes" in show
+
+    if not info["enabled"]:
+        return info
+
+    macs = {}
+    for args in (["devices", "Paired"], ["devices", "Connected"]):
+        rc, out = run(["bluetoothctl"] + args, timeout=3)
+        if rc != 0:
+            continue
+        for line in out.splitlines():
+            parts = line.split(" ", 2)
+            if len(parts) >= 3 and parts[0] == "Device":
+                macs[parts[1]] = parts[2].strip()
+
+    for mac, name in list(macs.items())[:12]:
+        rc, detail = run(["bluetoothctl", "info", mac], timeout=3)
+        connected = "Connected: yes" in detail
+        paired = "Paired: yes" in detail
+        if not (connected or paired):
+            continue
+        info["devices"].append(
+            {"mac": mac, "name": name, "connected": connected, "paired": paired}
+        )
+    info["devices"].sort(key=lambda d: (not d["connected"], d["name"].lower()))
+    return info
+
+
+def tailscale_section():
+    info = {"installed": shutil.which("tailscale") is not None, "up": False, "ip": "", "self": ""}
+    if not info["installed"]:
+        return info
+    rc, out = run(["tailscale", "status", "--json"], timeout=6)
+    if rc != 0:
+        return info
+    try:
+        data = json.loads(out)
+    except json.JSONDecodeError:
+        return info
+    info["up"] = data.get("BackendState") == "Running"
+    node = data.get("Self") or {}
+    info["self"] = node.get("HostName") or ""
+    for addr in node.get("TailscaleIPs") or []:
+        if ":" not in addr:
+            info["ip"] = addr
+            break
+    return info
+
+
+def status():
+    devices = nmcli_devices()
+    return {
+        "ok": True,
+        "ethernet": ethernet_section(devices),
+        "wifi": wifi_section(devices),
+        "bluetooth": bluetooth_section(),
+        "tailscale": tailscale_section(),
+    }
+
+
+def action(cmd, timeout=30):
+    rc, out = run(cmd, timeout=timeout)
+    return {"ok": rc == 0, "exit": rc, "output": out}
+
+
+def main(argv):
+    if not argv:
+        return {"ok": False, "error": "uso: qs-control-net <status|eth-connect|...>"}
+    cmd = argv[0]
+
+    if cmd == "status":
+        return status()
+    if cmd == "eth-connect" and len(argv) >= 2:
+        return action(["nmcli", "device", "connect", argv[1]])
+    if cmd == "eth-disconnect" and len(argv) >= 2:
+        return action(["nmcli", "device", "disconnect", argv[1]])
+    if cmd == "wifi-on":
+        return action(["nmcli", "radio", "wifi", "on"])
+    if cmd == "wifi-off":
+        return action(["nmcli", "radio", "wifi", "off"])
+    if cmd == "wifi-connect" and len(argv) >= 2:
+        ssid = argv[1]
+        password = argv[2] if len(argv) >= 3 else ""
+        base = ["nmcli", "device", "wifi", "connect", ssid]
+        if password:
+            base += ["password", password]
+        return action(base, timeout=45)
+    if cmd == "bt-on":
+        return action(["bluetoothctl", "power", "on"], timeout=10)
+    if cmd == "bt-off":
+        return action(["bluetoothctl", "power", "off"], timeout=10)
+    if cmd == "bt-connect" and len(argv) >= 2:
+        return action(["bluetoothctl", "connect", argv[1]], timeout=20)
+    if cmd == "bt-disconnect" and len(argv) >= 2:
+        return action(["bluetoothctl", "disconnect", argv[1]], timeout=10)
+    if cmd == "ts-up":
+        return action(["tailscale", "up"], timeout=25)
+    if cmd == "ts-down":
+        return action(["tailscale", "down"], timeout=15)
+
+    return {"ok": False, "error": "comando desconhecido ou argumentos faltando: %s" % " ".join(argv)}
+
+
+if __name__ == "__main__":
+    try:
+        result = main(sys.argv[1:])
+    except Exception as exc:  # pragma: no cover - defensivo
+        result = {"ok": False, "error": str(exc)}
+    sys.stdout.write(json.dumps(result, ensure_ascii=False) + "\n")

@@ -23,7 +23,10 @@ Com janelas abertas (Nautilus, terminal e editor de texto):
 - `.config/hypr/current-wallpaper` — caminho do wallpaper padrão/restaurado.
 - `.config/hypr/custom-binds.json` / `custom-binds.lua` — atalhos personalizados, editáveis pelo app **Atalhos do Sistema** (sem editar o `hyprland.lua`).
 - `.config/hypr/hypridle.conf` / `hyprlock.conf` — inatividade (bloqueio/desligar tela) e tela de bloqueio.
-- `.config/rofi/` — tema/config do launcher (drun/run/window), calculadora (`ALT+C`), combi e navegador de arquivos.
+- `.config/rofi/` — tema/config do launcher (drun/run/window), calculadora (`ALT+C`), combi e navegador de arquivos; janela e itens com cantos arredondados.
+- `.config/quickshell/control-center/` — **Central de Controle lateral** (Quickshell/QML): rede cabeada, Tailscale, Wi-Fi e Bluetooth (estes dois só aparecem se houver hardware).
+- `.local/bin/qs-control-net` — helper (JSON) de rede/Bluetooth usado pelo painel Quickshell.
+- `.local/bin/qs-control-center-toggle` — abre/fecha o painel (cai no menu rofi antigo se o Quickshell não existir).
 - `.config/dunst/dunstrc` — notificações no mesmo visual.
 - `.config/kitty/kitty.conf` — terminal Kitty com cores do tema, transparência, padding e ajustes visuais (cursor/abas).
 - `.config/gtk-3.0/` e `.config/gtk-4.0/` — ajustes de tema/cores GTK (aproxima o visual para apps GTK como Nautilus).
@@ -64,7 +67,8 @@ sudo dnf install -y \
   nautilus \
   papirus-icon-theme \
   kitty \
-  chromium
+  chromium \
+  quickshell
 ```
 
 **Para que serve cada grupo:**
@@ -128,13 +132,32 @@ pkill -f music-notify.sh 2>/dev/null; ~/.config/hypr/scripts/music-notify.sh &
 - `SUPER + CTRL + ←/→/↑/↓` — redimensionar (segurar repete)
 - `SUPER + SHIFT + S` — captura de tela por região (salva em `~/Pictures/Screenshots` e copia para área de transferência)
 - `SUPER + S` — **Atalhos do Sistema** (ver atalhos atuais e adicionar personalizados)
-- `SUPER + N` — **Central de Controle** (Rede/Tailscale, Wi-Fi, Bluetooth, Áudio, Mídia, perfil de energia, captura, clipboard, widgets e sessão)
+- `SUPER + N` — **Central de Controle completa** (Rofi: Rede/Tailscale, Wi-Fi, Bluetooth, Áudio, Mídia, perfil de energia, captura, clipboard, widgets e sessão)
+- **Clique** nos módulos de rede/Bluetooth da Waybar — abre/fecha o **painel lateral** (Quickshell) deslizando; botão direito da rede abre `nm-connection-editor`
 - `ALT + C` — calculadora (Rofi calc)
 - `CTRL + SHIFT + M` — ligar/desligar os widgets de área de trabalho (Conky)
 - `SUPER + SHIFT + A` — controle de áudio (pavucontrol)
 - `SUPER + K` — alternar o layout do teclado (BR ⇄ US-Intl)
 - `SUPER + 1..0` — workspaces / `SUPER + SHIFT + 1..0` mover para workspace
 - Mídia/volume/brilho: teclas XF86 (volume/mute via `wpctl`, brilho via `brightnessctl`, mídia via `playerctl`)
+
+## Central de Controle lateral (Quickshell)
+
+Painel que desliza da direita, aberto pelo **clique** nos módulos de rede/Bluetooth da Waybar:
+
+- **Rede cabeada** — conexão ativa, IP/gateway e botão Conectar/Desconectar por interface (sempre visível).
+- **Tailscale** — estado, IP e Ligar/Desligar.
+- **Wi-Fi** — interruptor e lista de redes (senha para conectar). **Só aparece se houver hardware Wi-Fi.**
+- **Bluetooth** — interruptor e dispositivos pareados. **Só aparece se houver adaptador Bluetooth.**
+- **Mais opções** — abre a Central de Controle completa (mesmo menu rofi do `SUPER+N`).
+- **Config. de rede** — `nm-connection-editor` (perfis de rede cabeada).
+
+Detalhes:
+
+- Arquivo: `.config/quickshell/control-center/shell.qml` (roda com `qs -c control-center`, iniciado no autostart do Hyprland).
+- Dados vêm de `.local/bin/qs-control-net` (JSON; `nmcli`, `bluetoothctl`, `tailscale`), então nada de parsing frágil no QML.
+- Sem `quickshell` instalado, o clique na Waybar cai no menu rofi antigo (`qs-control-center-toggle` faz o fallback).
+- Atalho opcional para teclado: `~/.local/bin/qs-control-center-toggle instant` (abre sem animação).
 
 ## Waybar: módulos e toggles
 
