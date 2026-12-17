@@ -8,6 +8,7 @@ Uso:
   qs-control-net eth-connect <dev> | eth-disconnect <dev>
   qs-control-net wifi-on | wifi-off | wifi-connect <ssid> [senha]
   qs-control-net bt-on | bt-off | bt-connect <mac> | bt-disconnect <mac>
+  qs-control-net bt-scan [segundos] | bt-pair <mac>
   qs-control-net ts-up | ts-down
 """
 
@@ -38,6 +39,40 @@ def run(cmd, timeout=5):
         return 124, "timeout: %s" % " ".join(cmd)
     except Exception as exc:  # pragma: no cover - defensivo
         return 1, str(exc)
+
+
+def run_input(cmd, text, timeout=30):
+    """Como run(), mas envia text no stdin. Devolve (rc, stdout+stderr)."""
+    try:
+        p = subprocess.run(
+            cmd,
+            input=text,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=ENV,
+        )
+        out = (p.stdout or "") + (p.stderr or "")
+        return p.returncode, out.strip()
+    except FileNotFoundError:
+        return 127, "comando nao encontrado: %s" % cmd[0]
+    except subprocess.TimeoutExpired:
+        return 124, "timeout: %s" % " ".join(cmd)
+    except Exception as exc:  # pragma: no cover - defensivo
+        return 1, str(exc)
+
+
+def bt_devices(args):
+    """Lista (mac, nome) de 'bluetoothctl devices [args]'."""
+    rc, out = run(["bluetoothctl"] + args, timeout=3)
+    rows = []
+    if rc != 0:
+        return rows
+    for line in out.splitlines():
+        parts = line.split(" ", 2)
+        if len(parts) >= 3 and parts[0] == "Device":
+            rows.append((parts[1], parts[2].strip()))
+    return rows
 
 
 def split_terse(line):
@@ -230,6 +265,55 @@ def status():
     }
 
 
+def bt_scan(seconds=10):
+    """Escaneia por dispositivos Bluetooth e devolve os ainda nao pareados."""
+    if not shutil.which("bluetoothctl"):
+        return {"ok": False, "error": "bluetoothctl nao encontrado"}
+    try:
+        seconds = max(3, min(30, int(seconds)))
+    except (TypeError, ValueError):
+        seconds = 10
+    run(["bluetoothctl", "--timeout", str(seconds), "scan", "on"], timeout=seconds + 5)
+
+    paired = {mac for mac, _ in bt_devices(["devices", "Paired"])}
+    connected = {mac for mac, _ in bt_devices(["devices", "Connected"])}
+    found = []
+    seen = set()
+    for mac, name in bt_devices(["devices"]):
+        if mac in seen or mac in paired:
+            continue
+        seen.add(mac)
+        found.append(
+            {
+                "mac": mac,
+                "name": name or mac,
+                "connected": mac in connected,
+                "paired": False,
+            }
+        )
+    found.sort(key=lambda d: d["name"].lower())
+    return {"ok": True, "devices": found}
+
+
+def bt_pair(mac):
+    """Pareia, confia e conecta um dispositivo (via stdin do bluetoothctl)."""
+    script = (
+        "agent on\n"
+        "default-agent\n"
+        "pair %s\n"
+        "trust %s\n"
+        "connect %s\n"
+        "quit\n" % (mac, mac, mac)
+    )
+    run_input(["bluetoothctl"], script, timeout=40)
+    rc, info = run(["bluetoothctl", "info", mac], timeout=4)
+    paired = "Paired: yes" in info
+    connected = "Connected: yes" in info
+    ok = paired and connected
+    msg = "Pareado e conectado" if ok else ("Pareado, mas sem conexao" if paired else "Falha ao parear")
+    return {"ok": ok, "exit": 0 if ok else 1, "output": msg}
+
+
 def action(cmd, timeout=30):
     rc, out = run(cmd, timeout=timeout)
     return {"ok": rc == 0, "exit": rc, "output": out}
@@ -265,6 +349,10 @@ def main(argv):
         return action(["bluetoothctl", "connect", argv[1]], timeout=20)
     if cmd == "bt-disconnect" and len(argv) >= 2:
         return action(["bluetoothctl", "disconnect", argv[1]], timeout=10)
+    if cmd == "bt-scan":
+        return bt_scan(argv[1] if len(argv) >= 2 else 10)
+    if cmd == "bt-pair" and len(argv) >= 2:
+        return bt_pair(argv[1])
     if cmd == "ts-up":
         return action(["tailscale", "up"], timeout=25)
     if cmd == "ts-down":

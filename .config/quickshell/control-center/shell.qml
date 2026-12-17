@@ -24,6 +24,7 @@ ShellRoot {
     property bool busy: false
     property string message: ""
     property string selectedSsid: ""
+    property var scanResults: []
     property bool opened: false
     property bool instant: false
 
@@ -61,6 +62,7 @@ ShellRoot {
         root.instant = instantly === true
         root.opened = false
         root.selectedSsid = ""
+        root.scanResults = []
         root.message = ""
     }
 
@@ -107,11 +109,17 @@ ShellRoot {
                 root.busy = false
                 try {
                     const result = JSON.parse(text)
-                    if (!result.ok) {
+                    if (Array.isArray(result.devices)) {
+                        root.scanResults = result.devices
+                        root.message = result.ok
+                            ? (result.devices.length === 0 ? "Nenhum dispositivo novo encontrado" : "")
+                            : (result.error || "falha no escaneamento")
+                    } else if (!result.ok) {
                         root.message = (result.output || result.error || "falha na operação")
                     } else {
                         root.message = ""
                         root.selectedSsid = ""
+                        root.scanResults = []
                     }
                 } catch (e) {
                     root.message = "resposta inválida do helper"
@@ -541,11 +549,26 @@ ShellRoot {
                                 text: "BLUETOOTH"
                             }
 
-                            Switch {
+                            Row {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                checked: root.bluetooth.enabled === true
-                                onToggled: root.runAction([root.bluetooth.enabled ? "bt-off" : "bt-on"])
+                                spacing: 8
+
+                                Pill {
+                                    visible: root.bluetooth.enabled === true
+                                    label: root.busy ? "Escaneando…" : "Escanear"
+                                    usable: !root.busy
+                                    onClicked: {
+                                        root.scanResults = []
+                                        root.runAction(["bt-scan", "10"])
+                                    }
+                                }
+
+                                Switch {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    checked: root.bluetooth.enabled === true
+                                    onToggled: root.runAction([root.bluetooth.enabled ? "bt-off" : "bt-on"])
+                                }
                             }
                         }
 
@@ -599,6 +622,56 @@ ShellRoot {
                             text: "Nenhum dispositivo pareado"
                             color: "#8a8a94"
                             font.pixelSize: 11
+                        }
+
+                        Text {
+                            visible: root.bluetooth.enabled === true && root.scanResults.length > 0
+                            text: "Dispositivos encontrados (não pareados)"
+                            color: "#8a8a94"
+                            font.pixelSize: 9
+                        }
+
+                        Repeater {
+                            model: root.bluetooth.enabled === true ? root.scanResults : []
+
+                            Item {
+                                required property var modelData
+                                width: col.width
+                                height: 34
+
+                                Column {
+                                    anchors.left: parent.left
+                                    anchors.right: scanPill.left
+                                    anchors.rightMargin: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 1
+
+                                    Text {
+                                        text: modelData.name
+                                        color: "#dcdce2"
+                                        font.pixelSize: 12
+                                        elide: Text.ElideRight
+                                        width: parent.width
+                                        textFormat: Text.PlainText
+                                    }
+
+                                    Text {
+                                        text: modelData.mac + "  ·  encontrado"
+                                        color: "#8a8a94"
+                                        font.pixelSize: 9
+                                    }
+                                }
+
+                                Pill {
+                                    id: scanPill
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    label: "Parear"
+                                    accent: true
+                                    usable: !root.busy
+                                    onClicked: root.runAction(["bt-pair", modelData.mac])
+                                }
+                            }
                         }
                     }
 
